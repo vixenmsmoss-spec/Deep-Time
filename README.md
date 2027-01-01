@@ -7,10 +7,7 @@ It only affects new worlds. The game still picks the biomes, so biomes from othe
 ## Features
 
 - **Moving plates.** Collisions fold up mountains, sea floor sinks into trenches with volcanoes behind them, and hot spots leave chains of islands.
-- **Mountains you can cross.** Ranges rise along coasts and deep inland. Passes lead through them, and no valley is ever walled in.
 - **Rain and rivers.** Rain blows in from the sea. Rivers carve valleys and always reach the coast.
-- **A planet simulator.** Play the ages back on a globe or a flat map before you make the world.
-- **Plates you can paint.** Draw your own continents and choose which way they drift.
 
 ## Requirements
 
