@@ -2,7 +2,7 @@
 <loadFolders>
   <v1.7>
     <li>/</li>
-    <li IfModActive="moss.worldchronicle">Chronicle</li>
     <li>1.7</li>
+    <li IfModActive="moss.worldchronicle">Chronicle</li>
   </v1.7>
 </loadFolders>

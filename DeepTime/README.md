@@ -29,6 +29,8 @@ It only affects new worlds. The game still picks the biomes, so biomes from othe
 3. Move the sliders, or click **Another planet** for a new seed.
 4. Click **Commit to this planet**. The world is made from exactly what you saw.
 
+Drag the bottom right corner to make the window larger, or click **Fill the screen**.
+
 For a world smaller than the whole planet, click the flat map to pick which side of the globe to use.
 
 ### Sliders
@@ -115,4 +117,4 @@ The World Chronicle part is in `SourceChronicle`. Build `Source` first, and keep
 
 ## Credits
 
-Made by moss & Claude AI . Uses [Harmony](https://github.com/pardeike/Harmony) by Andreas Pardeike.
+Made by moss. Uses [Harmony](https://github.com/pardeike/Harmony) by Andreas Pardeike.

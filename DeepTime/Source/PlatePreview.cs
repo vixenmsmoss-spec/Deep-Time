@@ -11,8 +11,16 @@ namespace DeepTime
     // the ones the world then uses, so what is shown here is what will be there. PlatePainter holds the painting.
     public partial class PlatePreview : Window
     {
-        private const int Wide = 720, High = 360;
-        private const float Side = 290f;
+        private const float Side = 290f, Least = 720f, Below = 280f;
+        private const int Sharpest = 1280;
+
+        // The size the map is painted at. It follows the window, up to where a larger one would be too slow to turn.
+        private static int Wide = 720, High = 360;
+
+        // How wide the map is on the screen. It is always half as high.
+        private float wide = Least;
+        private Rect before;
+        private bool full, fillAsked, turning;
 
         private static readonly float[] Paces = { 5f, 10f, 20f };
         private readonly Traverse page;
@@ -20,7 +28,7 @@ namespace DeepTime
         private Task<Plates> work;
         private string workFor, shownFor;
         private Texture2D map;
-        private readonly Color32[] pixels = new Color32[Wide * High];
+        private Color32[] pixels = new Color32[Wide * High];
         private static int[] cells;
         private float at, drawn = -1f;
         private readonly Rules sliders = DeepTimeMod.Settings.rules.Copy();
@@ -34,7 +42,7 @@ namespace DeepTime
         public static string Committed;
         private readonly Page_CreateWorldParams window;
         private readonly bool goOn;
-        private readonly Color32[] ball = new Color32[Wide * High];
+        private Color32[] ball = new Color32[Wide * High];
         private bool round = true;
         private float east, north = 12f;
         private Vector2 scroll;
@@ -68,9 +76,49 @@ namespace DeepTime
             doCloseX = true;
             forcePause = true;
             absorbInputAroundWindow = true;
+            draggable = true;
+            resizeable = true;
+            AccessTools.Field(typeof(Window), "resizer")?.SetValue(this, new WindowResizer { minWindowSize = Smallest });
         }
 
-        public override Vector2 InitialSize => new Vector2(Wide + 36f + Side, High + 316f);
+        private static Vector2 Smallest => new Vector2(Least + Side + 36f, Least / 2f + Below + 36f);
+
+        // As large as it was left last time, if that still fits on the screen.
+        public override Vector2 InitialSize
+        {
+            get
+            {
+                Vector2 least = Smallest, kept = DeepTimeMod.Settings.window;
+                return new Vector2(Mathf.Max(least.x, Mathf.Min(kept.x, UI.screenWidth)), Mathf.Max(least.y, Mathf.Min(kept.y, UI.screenHeight)));
+            }
+        }
+
+        // Between two pictures, as the game puts back the old size of a window that is being drawn.
+        private void Fill()
+        {
+            fillAsked = false;
+            full = !full;
+            if (full)
+            {
+                before = windowRect;
+                windowRect = new Rect(0f, 0f, Mathf.Max(Smallest.x, UI.screenWidth), Mathf.Max(Smallest.y, UI.screenHeight));
+            }
+            else windowRect = before;
+        }
+
+        // Once the corner is let go, the map is painted anew in the size it is shown at.
+        private void Sharpen()
+        {
+            int fit = Mathf.Clamp(Mathf.RoundToInt(wide * Prefs.UIScale / 2f) * 2, (int)Least, Sharpest);
+            if (fit == Wide && pixels.Length == Wide * High || Input.GetMouseButton(0)) return;
+            Wide = fit;
+            High = fit / 2;
+            cells = null;
+            pixels = new Color32[Wide * High];
+            ball = new Color32[Wide * High];
+            drawn = -1f;
+            repaint = true;
+        }
 
         private string Seed => page.Field("seedString").GetValue<string>() ?? "";
         private float Coverage => page.Field("planetCoverage").GetValue<float>();
@@ -80,12 +128,15 @@ namespace DeepTime
         {
             base.PostClose();
             if (map != null) Object.Destroy(map);
+            DeepTimeMod.Settings.window = full ? before.size : windowRect.size;
             LoadedModManager.GetMod<DeepTimeMod>()?.WriteSettings();
         }
 
         public override void WindowUpdate()
         {
             base.WindowUpdate();
+            if (fillAsked) Fill();
+            Sharpen();
             if (painting)
             {
                 PaintUpdate();
@@ -143,7 +194,7 @@ namespace DeepTime
 
         private static void FindCells()
         {
-            if (cells != null) return;
+            if (cells != null && cells.Length == Wide * High) return;
             var globe = Globe.Get;
             var found = new int[Wide * High];
             Parallel.For(0, High, y =>
@@ -163,7 +214,8 @@ namespace DeepTime
             var edges = plates.edges[step];
             var marks = plates.marks[step];
             var run = plates.streams[step];
-            float seen = Mathf.Cos(edge * Mathf.Deg2Rad);
+            // A white line goes around the part that a smaller world is made from.
+            float inner = Mathf.Cos(Mathf.Min(180f, edge + 0.7f) * Mathf.Deg2Rad), outer = Mathf.Cos(Mathf.Max(0f, edge - 0.7f) * Mathf.Deg2Rad);
             bool partial = Coverage < 0.9999f;
             var back = Quaternion.Inverse(turn);
             Parallel.For(0, High, y =>
@@ -175,7 +227,7 @@ namespace DeepTime
                     var color = FilmPage.Marked(FilmPage.Tint(h), marks[c], h, showPlates && step <= plates.Span ? owners[c] : -1);
                     if (run != null && run[c] > 0) color = Color.Lerp(color, FilmPage.Water, run[c] / 255f * 0.5f + 0.4f);
                     if (showPlates && edges[c] != 0 && step <= plates.Span) color = Color.Lerp(color, Edges.Of(edges[c]), 0.72f);
-                    if (partial && Vector3.Dot(back * globe.points[c], middle) < seen) color = Color.Lerp(color, Color.black, 0.55f);
+                    if (partial && Vector3.Dot(back * Place(x + 0.5f, y + 0.5f), middle) is var near && near > inner && near < outer) color = Color.white;
                     color.a = 1f;
                     pixels[i] = color;
                 }
@@ -187,18 +239,19 @@ namespace DeepTime
 
         private Quaternion Seen => Quaternion.AngleAxis(east, Vector3.up) * Quaternion.AngleAxis(north, Vector3.right);
 
-        private const float Radius = High / 2f - 6f;
+        private static float Radius => High / 2f - 6f;
 
         // The flat map wrapped round a globe that can be turned.
         private void ShowBall()
         {
-            if (playing) east -= Time.unscaledDeltaTime * 6f;
+            if (playing && !turning) east -= Time.unscaledDeltaTime * 6f;
             var seen = Seen;
+            float radius = Radius;
             Parallel.For(0, High, y =>
             {
                 for (int x = 0; x < Wide; x++)
                 {
-                    float a = (x + 0.5f - Wide / 2f) / Radius, b = (y + 0.5f - High / 2f) / Radius, off = a * a + b * b;
+                    float a = (x + 0.5f - Wide / 2f) / radius, b = (y + 0.5f - High / 2f) / radius, off = a * a + b * b;
                     int i = y * Wide + x;
                     if (off >= 1f)
                     {
@@ -220,6 +273,11 @@ namespace DeepTime
 
         private void ShowPixels(Color32[] from = null)
         {
+            if (map != null && map.width != Wide)
+            {
+                Object.Destroy(map);
+                map = null;
+            }
             if (map == null) map = new Texture2D(Wide, High, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             map.SetPixels32(from ?? pixels);
             map.Apply();
@@ -232,7 +290,9 @@ namespace DeepTime
             Text.Font = GameFont.Medium;
             Widgets.Label(new Rect(0f, 0f, 420f, 32f), painting ? "Paint the plates" : "Planet simulator");
             Text.Font = GameFont.Small;
-            var frame = new Rect(0f, 38f, Wide, High);
+            wide = Mathf.Max(Least, Mathf.Min(rect.width - Side, (rect.height - Below) * 2f));
+            var frame = new Rect(0f, 38f, wide, wide / 2f);
+            if (Look.Button(new Rect(rect.width - 150f, 0f, 116f, 28f), full ? "Smaller" : "Fill the screen")) fillAsked = true;
             Widgets.DrawBoxSolid(frame, Look.Well);
             if (painting)
             {
@@ -240,7 +300,10 @@ namespace DeepTime
                 return;
             }
             bool busy = work != null || plates == null;
-            if (round && Mouse.IsOver(frame) && Event.current.type == EventType.MouseDrag && Event.current.button == 0)
+            // What is pressed on the map belongs to the map, so the window stays where it is. Moving the window does not turn the globe either.
+            bool pressed = Event.current.type == EventType.MouseDown && Mouse.IsOver(frame);
+            if (Event.current.rawType == EventType.MouseUp || !Input.GetMouseButton(0) && !pressed) turning = false;
+            if (turning && Event.current.type == EventType.MouseDrag)
             {
                 east += Event.current.delta.x * 0.35f;
                 north = Mathf.Clamp(north + Event.current.delta.y * 0.35f, -85f, 85f);
@@ -254,12 +317,18 @@ namespace DeepTime
                 drawn = -1f;
                 Event.current.Use();
             }
+            if (pressed && Event.current.type == EventType.MouseDown)
+            {
+                turning = round && Event.current.button == 0;
+                Event.current.Use();
+            }
             if (map != null && plates != null)
             {
                 GUI.color = busy ? new Color(1f, 1f, 1f, 0.4f) : Color.white;
                 GUI.DrawTexture(frame, map);
                 GUI.color = Color.white;
                 if (showDrift && !busy) DrawDrift(frame);
+                if (!busy && Coverage < 0.9999f) NameSide(frame);
             }
             if (busy || failed)
             {
@@ -269,9 +338,9 @@ namespace DeepTime
                 Text.Anchor = anchor;
             }
 
-            Edges.Key(new Rect(0f, frame.yMax + 6f, Wide, 24f));
+            Edges.Key(new Rect(0f, frame.yMax + 6f, wide, 24f));
             float y = frame.yMax + 38f;
-            var bar = new Rect(0f, y, Wide - 150f, 14f);
+            var bar = new Rect(0f, y, wide - 150f, 14f);
             Widgets.DrawBoxSolid(bar, Look.Well);
             Widgets.DrawBoxSolid(new Rect(bar.x, bar.y, bar.width * at / (plates?.End ?? 1), bar.height), Look.Heading);
             if (plates != null && Event.current.button == 0 && Mouse.IsOver(bar.ExpandedBy(4f))
@@ -295,20 +364,20 @@ namespace DeepTime
             if (Look.Button(new Rect(192f, y, 90f, 30f), "Plates", showPlates)) { showPlates = !showPlates; drawn = -1f; }
             if (Look.Button(new Rect(288f, y, 90f, 30f), "Drift", showDrift)) showDrift = !showDrift;
             if (Look.Button(new Rect(384f, y, 90f, 30f), round ? "Flat map" : "Globe")) { round = !round; drawn = -1f; }
-            if (Drawing.Current != null) Widgets.Label(new Rect(486f, y + 4f, Wide - 486f, 24f), "Painted by hand: " + Drawing.Current.LandShare.ToStringPercent() + " land");
-            else if (!busy) Widgets.Label(new Rect(486f, y + 4f, Wide - 486f, 24f), plates.PlateCount + " plates, " + plates.OceanPlates(0) + " of them only sea");
-            Sliders.Scrolled(new Rect(Wide + 20f, 38f, Side - 20f, rect.height - 38f), sliders, Drawing.Current != null, ref scroll);
+            if (Drawing.Current != null) Widgets.Label(new Rect(486f, y + 4f, wide - 486f, 24f), "Painted by hand: " + Drawing.Current.LandShare.ToStringPercent() + " land");
+            else if (!busy) Widgets.Label(new Rect(486f, y + 4f, wide - 486f, 24f), plates.PlateCount + " plates, " + plates.OceanPlates(0) + " of them only sea");
+            Sliders.Scrolled(new Rect(wide + 20f, 38f, rect.width - wide - 20f, rect.height - 38f), sliders, Drawing.Current != null, ref scroll);
             // Working it out takes a moment, so it waits until the slider is let go.
             if (!Input.GetMouseButton(0) && sliders.Write() != DeepTimeMod.Settings.rules.Write()) DeepTimeMod.Settings.rules = sliders.Copy();
 
             y += 40f;
             GUI.color = Look.Faint;
-            Widgets.Label(new Rect(0f, y, Wide, 24f), facts ?? "");
-            Widgets.Label(new Rect(0f, y + 22f, Wide, 24f), Coverage < 0.9999f
-                ? "The lit part is what this world will use. Click the flat map to pick another side. Seed: " + Seed : "Seed: " + Seed);
+            Widgets.Label(new Rect(0f, y, wide, 24f), facts ?? "");
+            Widgets.Label(new Rect(0f, y + 22f, wide, 24f), Coverage < 0.9999f
+                ? "The part inside the white line becomes your world. Click the flat map to pick another. Seed: " + Seed : "Seed: " + Seed);
             GUI.color = Color.white;
             y = rect.height - 38f;
-            float third = (Wide - 20f) / 3f;
+            float third = (wide - 20f) / 3f;
             if (Look.Button(new Rect(0f, y, third, 38f), Drawing.Current == null ? "Another planet" : "Drop the painting") && !busy)
             {
                 if (Drawing.Current == null) page.Field("seedString").SetValue(GenText.RandomSeedString());
@@ -317,7 +386,22 @@ namespace DeepTime
                 changes++;
             }
             if (Look.Button(new Rect(third + 10f, y, third, 38f), "Paint the plates") && !busy) StartPainting();
-            if (Look.Button(new Rect(Wide - third, y, third, 38f), "Commit to this planet") && !busy && !failed) Commit();
+            if (Look.Button(new Rect(wide - third, y, third, 38f), "Commit to this planet") && !busy && !failed) Commit();
+        }
+
+        private void NameSide(Rect frame)
+        {
+            var center = turn * middle;
+            if (round && !Shown(center)) return;
+            var at = round ? OnBall(center, frame) : Flat(center, frame);
+            const string label = "Your world";
+            var size = Text.CalcSize(label) + new Vector2(14f, 6f);
+            var box = new Rect(Mathf.Clamp(at.x - size.x / 2f, frame.x, frame.xMax - size.x), Mathf.Clamp(at.y - size.y / 2f, frame.y, frame.yMax - size.y), size.x, size.y);
+            Widgets.DrawBoxSolid(box, new Color(0f, 0f, 0f, 0.65f));
+            var anchor = Text.Anchor;
+            Text.Anchor = TextAnchor.MiddleCenter;
+            Widgets.Label(box, label);
+            Text.Anchor = anchor;
         }
 
         // Arrows for the way the ground goes, on the sea floor as much as on land.
@@ -354,7 +438,8 @@ namespace DeepTime
         private Vector2 OnBall(Vector3 p, Rect frame)
         {
             var q = Quaternion.Inverse(Seen) * p;
-            return new Vector2(frame.center.x + q.x * Radius, frame.center.y - q.y * Radius);
+            float radius = Radius * frame.height / High;
+            return new Vector2(frame.center.x + q.x * radius, frame.center.y - q.y * radius);
         }
 
         private static Vector2 Flat(Vector3 p, Rect frame) => new Vector2(

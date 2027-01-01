@@ -12,6 +12,7 @@ namespace DeepTime
     {
         public bool shape = true, simulator = true, film, place = true, story = true;
         public Rules rules = new Rules();
+        public Vector2 window;        // how large the simulator was left
 
         public override void ExposeData()
         {
@@ -20,6 +21,7 @@ namespace DeepTime
             Scribe_Values.Look(ref film, "film");
             Scribe_Values.Look(ref place, "place", true);
             Scribe_Values.Look(ref story, "story", true);
+            Scribe_Values.Look(ref window, "window");
             string all = rules.Write();
             Scribe_Values.Look(ref all, "rules");
             if (Scribe.mode != LoadSaveMode.LoadingVars || all.NullOrEmpty()) return;

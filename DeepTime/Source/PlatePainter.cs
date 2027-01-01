@@ -98,7 +98,8 @@ namespace DeepTime
         private static Vector3 Under(Rect frame)
         {
             var mouse = Event.current.mousePosition;
-            return Place(Mathf.Clamp(mouse.x - frame.x, 0f, Wide - 1f), Mathf.Clamp(High - (mouse.y - frame.y), 0f, High - 1f));
+            float x = (mouse.x - frame.x) / frame.width * Wide, y = (1f - (mouse.y - frame.y) / frame.height) * High;
+            return Place(Mathf.Clamp(x, 0f, Wide - 1f), Mathf.Clamp(y, 0f, High - 1f));
         }
 
         private void PaintWindow(Rect rect, Rect frame)
@@ -107,17 +108,17 @@ namespace DeepTime
             Handle(frame);
             if (Event.current.type == EventType.Repaint) Marks(frame);
 
-            Widgets.Label(new Rect(Wide + 20f, 38f, Side - 20f, 260f), "Lay out the world as it was at the very start.\n\n"
+            Widgets.Label(new Rect(wide + 20f, 38f, rect.width - wide - 20f, 260f), "Lay out the world as it was at the very start.\n\n"
                 + "Light is land and dark is sea. White lines are the edges of the plates.\n\nPlates without an arrow go where the forces take them.");
-            float y = frame.yMax + 8f, wide = (Wide - 4f * 6f) / 5f;
+            float y = frame.yMax + 8f, each = (wide - 4f * 6f) / 5f;
             for (int i = 0; i < ToolNames.Length; i++)
-                if (Look.Button(new Rect(i * (wide + 6f), y, wide, 30f), ToolNames[i], tool == (Tool)i)) tool = (Tool)i;
+                if (Look.Button(new Rect(i * (each + 6f), y, each, 30f), ToolNames[i], tool == (Tool)i)) tool = (Tool)i;
             y += 36f;
             GUI.color = Look.Faint;
-            Widgets.Label(new Rect(0f, y, Wide, 24f), Hints[(int)tool]);
+            Widgets.Label(new Rect(0f, y, wide, 24f), Hints[(int)tool]);
             GUI.color = Color.white;
             y += 26f;
-            Palette(new Rect(0f, y, Wide, 30f));
+            Palette(new Rect(0f, y, wide, 30f));
             y += 36f;
             if (tool <= Tool.Sea)
                 size = Widgets.HorizontalSlider(new Rect(0f, y, 300f, 34f), size, 2f, 40f, false, "Brush: " + (size * 111f).ToString("N0") + " km", null, null, 1f);
@@ -127,7 +128,7 @@ namespace DeepTime
                 counts = Enumerable.Range(0, draft.spins.Count).Count(p => draft.Ocean(p)) + " ocean plates, " + draft.LandShare.ToStringPercent() + " land";
             }
             Widgets.Label(new Rect(320f, y + 6f, 240f, 24f), counts);
-            var split = new Rect(Wide - 150f, y, 150f, 30f);
+            var split = new Rect(wide - 150f, y, 150f, 30f);
             TooltipHandler.TipRegion(split, "Cuts new plates out of the open sea. They carry no land, so they are light on their feet and dive under the continents.");
             if (Look.Button(split, "Add ocean plates"))
             {
@@ -138,7 +139,7 @@ namespace DeepTime
             }
 
             y = rect.height - 38f;
-            float part = (Wide - 30f) / 4f;
+            float part = (wide - 30f) / 4f;
             if (Look.Button(new Rect(0f, y, part, 38f), "Cancel"))
             {
                 StopPainting();
