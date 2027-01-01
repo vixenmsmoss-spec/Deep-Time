@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Deep Time</name>
+  <author>moss</author>
+  <packageId>moss.deeptime</packageId>
+  <supportedVersions><li>1.7</li></supportedVersions>
+  <description>Shape your planet over millions of years before anyone lives on it.
+
+- Moving plates make the land. Collisions raise mountains, continents tear apart into seas, and hot spots leave chains of islands.
+- Rain blows in from the sea and falls on the mountains. Rivers cut their valleys and always reach the sea.
+- Use sliders for time, plates, land, erosion, coasts, volcanoes, islands, rain and rivers, or paint the plates yourself.
+- Watch the ages pass in the planet simulator, then commit to the planet you like.
+
+WITH WORLD CHRONICLE (optional)
+- Drag each faction to where it should begin, or let the game place them. Their other towns grow from there as the history is told.
+- The great upheavals become the first pages of the chronicle.
+
+The game still picks the biomes, so modded biomes work. Each part can be turned off in the settings.
+
+Only affects new worlds. Do not use it with another mod that reshapes the continents. Requires Harmony.</description>
+  <modDependencies>
+    <li>
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+    <li>moss.worldchronicle</li>
+    <li>m00nl1ght.GeologicalLandforms</li>
+    <li>ferny.Worldbuilder</li>
+  </loadAfter>
+</ModMetaData>
